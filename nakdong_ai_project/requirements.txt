@@ -1,0 +1,7 @@
+Flask>=3.0,<4.0
+joblib>=1.4
+numpy>=2.0
+pandas>=2.2
+scikit-learn>=1.5
+requests>=2.32
+python-dotenv>=1.0
