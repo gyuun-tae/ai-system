@@ -1,0 +1,12 @@
+{
+  "model": "ExtraTreesRegressor",
+  "target": "target_유해남조류세포수_7일후_log1p",
+  "n_train": 1224,
+  "n_test": 303,
+  "n_features": 115,
+  "mae_log": 1.3897714266133665,
+  "rmse_log": 1.7590372308355744,
+  "r2_log": 0.6934317016648801,
+  "mae_cells": 5076.1234214092065,
+  "median_ae_cells": 310.92408588295575
+}

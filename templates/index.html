@@ -1,0 +1,1472 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>낙동강 유해남조류 1주일 조기 예측 AI</title>
+
+  <!-- 실제 지도: 인터넷 연결 필요 -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      font-family: "Pretendard", "Noto Sans KR", "Apple SD Gothic Neo", sans-serif;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      color: #12312f;
+      background: linear-gradient(135deg, #eef8f5 0%, #f7fbf8 48%, #edf7ff 100%);
+    }
+
+    .page {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 28px;
+    }
+
+    .main-title {
+      margin: 0 0 22px;
+      font-size: 40px;
+      line-height: 1.16;
+      letter-spacing: -1.1px;
+      color: #102a27;
+    }
+
+    .main-title span {
+      display: block;
+      color: #0f766e;
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 1.18fr 0.82fr;
+      gap: 22px;
+      align-items: stretch;
+    }
+
+    .panel {
+      background: rgba(255,255,255,0.86);
+      border: 1px solid rgba(255,255,255,0.95);
+      border-radius: 28px;
+      box-shadow: 0 22px 55px rgba(15,23,42,0.08);
+      overflow: hidden;
+    }
+
+    .map-wrap {
+      padding: 18px;
+      height: 840px;
+      display: flex;
+      position: relative;
+    }
+
+    #map {
+      width: 100%;
+      height: 100%;
+      border-radius: 22px;
+      overflow: hidden;
+      background: #e8f3ef;
+    }
+
+    .side {
+      padding: 24px;
+      min-height: 840px;
+      height: auto;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* 고정 높이 안에서 카드들이 눌리며 글자가 잘리는 현상 방지 */
+    .side > * {
+      flex-shrink: 0;
+    }
+
+    .model-status {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: -4px 0 14px;
+      color: #52706c;
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .model-status::before {
+      content: "";
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #14b8a6;
+      box-shadow: 0 0 0 4px rgba(20, 184, 166, 0.12);
+    }
+
+    .model-status.error::before {
+      background: #ef4444;
+      box-shadow: 0 0 0 4px rgba(239, 68, 68, 0.12);
+    }
+
+    .live-status-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin: -4px 0 8px;
+    }
+
+    .live-status-row .model-status {
+      margin: 0;
+      min-width: 0;
+      flex: 1;
+    }
+
+    .refresh-btn {
+      border: 1px solid #cce8e3;
+      background: #f0fdfa;
+      color: #0f766e;
+      border-radius: 999px;
+      padding: 7px 11px;
+      font-size: 11px;
+      font-weight: 900;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .refresh-btn:hover { background: #ccfbf1; }
+    .refresh-btn:disabled { opacity: .55; cursor: wait; }
+
+    .source-note {
+      margin: 0 0 14px;
+      color: #718281;
+      font-size: 11px;
+      line-height: 1.55;
+    }
+
+    .topline {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      align-items: flex-start;
+      margin-bottom: 18px;
+    }
+
+    .site-title {
+      margin: 0;
+      font-size: 28px;
+      letter-spacing: -0.7px;
+      color: #12312f;
+    }
+
+    .site-sub {
+      margin: 7px 0 0;
+      color: #6b7d7b;
+      font-size: 13px;
+      line-height: 1.55;
+    }
+
+    .badge {
+      flex-shrink: 0;
+      border-radius: 999px;
+      padding: 8px 13px;
+      font-size: 13px;
+      font-weight: 900;
+      border: none;
+      cursor: pointer;
+    }
+
+    .normal { background: #dcfce7; color: #166534; }
+    .watch { background: #fef3c7; color: #92400e; }
+    .warning { background: #ffedd5; color: #9a3412; }
+    .danger { background: #fee2e2; color: #991b1b; }
+    .future { background: #e0f2fe; color: #0369a1; }
+
+    .site-tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+
+    .site-tab {
+      border: 1px solid #dcebe8;
+      background: #ffffff;
+      color: #405956;
+      border-radius: 999px;
+      padding: 10px 12px;
+      font-weight: 800;
+      cursor: pointer;
+      transition: 0.18s ease;
+    }
+
+    .site-tab:hover,
+    .site-tab.active {
+      background: #0f766e;
+      color: white;
+      border-color: #0f766e;
+      transform: translateY(-1px);
+    }
+
+    .hero {
+      border-radius: 24px;
+      padding: 22px;
+      min-height: 205px;
+      flex: 0 0 auto;
+      color: #12312f;
+      margin-bottom: 16px;
+      cursor: pointer;
+      transition: 0.22s ease;
+      border: 1px solid rgba(255,255,255,0.75);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .hero::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(circle at top right, rgba(255,255,255,0.45), transparent 42%);
+      pointer-events: none;
+    }
+
+    .hero > * {
+      position: relative;
+      z-index: 1;
+    }
+
+    .hero.hero-normal {
+      background: linear-gradient(135deg, #dff8e8, #f3fff7);
+      box-shadow: 0 14px 30px rgba(34,197,94,0.10);
+    }
+
+    .hero.hero-watch {
+      background: linear-gradient(135deg, #fff3c4, #fffaf0);
+      box-shadow: 0 14px 30px rgba(245,158,11,0.12);
+    }
+
+    .hero.hero-warning {
+      background: linear-gradient(135deg, #ffe2bf, #fff7ed);
+      box-shadow: 0 14px 30px rgba(249,115,22,0.13);
+    }
+
+    .hero.hero-danger {
+      background: linear-gradient(135deg, #ffd8d8, #fff3f3);
+      box-shadow: 0 14px 30px rgba(239,68,68,0.13);
+    }
+
+    .hero.hero-future {
+      background: linear-gradient(135deg, #e6fffb, #ffffff);
+      box-shadow: 0 14px 30px rgba(15,118,110,0.10);
+    }
+
+    .hero.hero-normal strong,
+    .hero.hero-normal .risk-tone { color: #15803d; }
+    .hero.hero-watch strong,
+    .hero.hero-watch .risk-tone { color: #b45309; }
+    .hero.hero-warning strong,
+    .hero.hero-warning .risk-tone { color: #c2410c; }
+    .hero.hero-danger strong,
+    .hero.hero-danger .risk-tone { color: #b91c1c; }
+
+    .hero:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 16px 34px rgba(15,118,110,0.22);
+    }
+
+    .hero span {
+      display: block;
+      color: #5f7471;
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .hero strong {
+      display: block;
+      margin-top: 7px;
+      font-size: 44px;
+      line-height: 1;
+      letter-spacing: -1px;
+    }
+
+    .hero small {
+      display: block;
+      margin-top: 7px;
+      color: #607875;
+      line-height: 1.55;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin: 14px 0;
+    }
+
+    .metric {
+      background: white;
+      border: 1px solid #e5efed;
+      border-radius: 17px;
+      padding: 15px;
+      text-align: left;
+      cursor: pointer;
+      transition: 0.18s ease;
+    }
+
+    .metric:hover,
+    .metric.active {
+      border-color: #14b8a6;
+      background: #f0fdfa;
+      transform: translateY(-2px);
+      box-shadow: 0 12px 25px rgba(15,118,110,0.08);
+    }
+
+    .metric span {
+      display: block;
+      font-size: 12px;
+      color: #718281;
+      margin-bottom: 7px;
+    }
+
+    .metric strong {
+      font-size: 17px;
+      color: #153b37;
+    }
+
+    .detail-box {
+      display: none;
+    }
+
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 22px;
+      background: rgba(15, 49, 47, 0.28);
+      backdrop-filter: blur(8px);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.24s ease, background 0.24s ease;
+    }
+
+    .modal-overlay.overlay-normal { background: rgba(22, 101, 52, 0.20); }
+    .modal-overlay.overlay-watch { background: rgba(146, 64, 14, 0.18); }
+    .modal-overlay.overlay-warning { background: rgba(154, 52, 18, 0.18); }
+    .modal-overlay.overlay-danger { background: rgba(153, 27, 27, 0.20); }
+    .modal-overlay.overlay-future { background: rgba(15, 118, 110, 0.20); }
+
+    .modal-overlay.show {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+
+
+    .map-search-card {
+      position: absolute;
+      top: 34px;
+      left: 34px;
+      z-index: 800;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      max-width: calc(100% - 68px);
+      padding: 12px 16px;
+      border: 1px solid rgba(204, 251, 241, 0.95);
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.92);
+      color: #12312f;
+      font-weight: 900;
+      cursor: pointer;
+      box-shadow: 0 14px 34px rgba(15, 23, 42, 0.14);
+      backdrop-filter: blur(10px);
+      transition: 0.18s ease;
+    }
+
+    .map-search-card:hover {
+      transform: translateY(-2px);
+      border-color: #14b8a6;
+      box-shadow: 0 18px 40px rgba(15, 118, 110, 0.20);
+    }
+
+    .search-icon {
+      width: 34px;
+      height: 34px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 50%;
+      background: #ccfbf1;
+      color: #0f766e;
+      font-size: 17px;
+      flex-shrink: 0;
+    }
+
+    .search-copy {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      line-height: 1.25;
+    }
+
+    .search-copy small {
+      color: #718281;
+      font-size: 11px;
+      font-weight: 700;
+      margin-top: 2px;
+    }
+
+    .info-modal {
+      width: min(520px, 100%);
+      border-radius: 28px;
+      padding: 26px;
+      background: rgba(255, 255, 255, 0.96);
+      border: 1px solid rgba(255, 255, 255, 0.95);
+      box-shadow: 0 30px 90px rgba(15, 23, 42, 0.22);
+      transform: translateY(18px) scale(0.96);
+      transition: transform 0.26s ease, background 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .info-modal::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 100%;
+      height: 8px;
+      background: #0f766e;
+    }
+
+    .info-modal.modal-basic {
+      background: rgba(255, 255, 255, 0.96);
+      border-color: rgba(255, 255, 255, 0.95);
+      box-shadow: 0 30px 90px rgba(15, 23, 42, 0.22);
+    }
+
+    .info-modal.modal-basic::before { background: #0f766e; }
+
+    .info-modal.modal-normal {
+      background: linear-gradient(135deg, #f0fdf4 0%, #ffffff 62%);
+      border-color: #bbf7d0;
+      box-shadow: 0 30px 90px rgba(22, 101, 52, 0.20);
+    }
+
+    .info-modal.modal-watch {
+      background: linear-gradient(135deg, #fff7db 0%, #ffffff 62%);
+      border-color: #fde68a;
+      box-shadow: 0 30px 90px rgba(146, 64, 14, 0.18);
+    }
+
+    .info-modal.modal-warning {
+      background: linear-gradient(135deg, #ffedd5 0%, #ffffff 62%);
+      border-color: #fed7aa;
+      box-shadow: 0 30px 90px rgba(154, 52, 18, 0.18);
+    }
+
+    .info-modal.modal-danger {
+      background: linear-gradient(135deg, #fee2e2 0%, #ffffff 62%);
+      border-color: #fecaca;
+      box-shadow: 0 30px 90px rgba(153, 27, 27, 0.20);
+    }
+
+    .info-modal.modal-future {
+      background: linear-gradient(135deg, #e6fffb 0%, #ffffff 62%);
+      border-color: #99f6e4;
+      box-shadow: 0 30px 90px rgba(15, 118, 110, 0.20);
+    }
+
+    .info-modal.modal-normal::before { background: #22c55e; }
+    .info-modal.modal-watch::before { background: #f59e0b; }
+    .info-modal.modal-warning::before { background: #f97316; }
+    .info-modal.modal-danger::before { background: #ef4444; }
+    .info-modal.modal-future::before { background: #0f766e; }
+
+    .modal-overlay.show .info-modal {
+      transform: translateY(0) scale(1);
+    }
+
+    .modal-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 14px;
+      margin-bottom: 14px;
+    }
+
+    .modal-kicker {
+      margin: 0 0 7px;
+      color: #0f766e;
+      font-size: 13px;
+      font-weight: 900;
+    }
+
+    .info-modal h3 {
+      margin: 0;
+      color: #12312f;
+      font-size: 24px;
+      letter-spacing: -0.5px;
+    }
+
+    .modal-value {
+      display: inline-flex;
+      margin: 8px 0 16px;
+      padding: 8px 13px;
+      border-radius: 999px;
+      background: #ecfdf5;
+      color: #0f766e;
+      font-size: 14px;
+      font-weight: 900;
+    }
+
+    .info-modal.modal-normal .modal-kicker,
+    .info-modal.modal-normal .modal-value { color: #166534; }
+    .info-modal.modal-normal .modal-value { background: #dcfce7; }
+
+    .info-modal.modal-watch .modal-kicker,
+    .info-modal.modal-watch .modal-value { color: #92400e; }
+    .info-modal.modal-watch .modal-value { background: #fef3c7; }
+
+    .info-modal.modal-warning .modal-kicker,
+    .info-modal.modal-warning .modal-value { color: #9a3412; }
+    .info-modal.modal-warning .modal-value { background: #ffedd5; }
+
+    .info-modal.modal-danger .modal-kicker,
+    .info-modal.modal-danger .modal-value { color: #991b1b; }
+    .info-modal.modal-danger .modal-value { background: #fee2e2; }
+
+    .info-modal.modal-future .modal-kicker,
+    .info-modal.modal-future .modal-value { color: #0f766e; }
+    .info-modal.modal-future .modal-value { background: #ccfbf1; }
+
+    .info-modal p {
+      margin: 0;
+      color: #405956;
+      font-size: 15px;
+      line-height: 1.8;
+    }
+
+    .modal-close {
+      width: 36px;
+      height: 36px;
+      border: none;
+      border-radius: 50%;
+      background: #f1f5f4;
+      color: #35514e;
+      font-size: 22px;
+      cursor: pointer;
+      transition: 0.18s ease;
+    }
+
+    .modal-close:hover {
+      background: #dff7ef;
+      color: #0f766e;
+      transform: rotate(90deg);
+    }
+
+    .bottom-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 22px;
+      margin-top: 22px;
+    }
+
+    .section {
+      background: rgba(255,255,255,0.88);
+      border: 1px solid rgba(255,255,255,0.95);
+      border-radius: 24px;
+      padding: 22px;
+      box-shadow: 0 18px 45px rgba(15,23,42,0.07);
+      cursor: pointer;
+      transition: 0.18s ease;
+    }
+
+    .section:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 24px 52px rgba(15,23,42,0.10);
+    }
+
+    .insight {
+      background: linear-gradient(135deg, #f0fdfa, #ffffff);
+      border-color: #ccfbf1;
+    }
+
+    .action {
+      background: linear-gradient(135deg, #ecfdf5, #ffffff);
+      border-color: #bbf7d0;
+    }
+
+    .future-lookup {
+      grid-column: 1 / -1;
+      background: linear-gradient(135deg, #e6fffb, #ffffff);
+      border-color: #99f6e4;
+    }
+
+    .risk-guide {
+      grid-column: 1 / -1;
+      background: linear-gradient(135deg, #f8fffd, #ffffff);
+      border-color: #dcebe8;
+      cursor: default;
+    }
+
+    .risk-guide:hover {
+      transform: none;
+      box-shadow: 0 18px 45px rgba(15,23,42,0.07);
+    }
+
+    .risk-guide-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+      margin-top: 16px;
+    }
+
+    .risk-item {
+      border: 1px solid #e5efed;
+      border-radius: 18px;
+      padding: 16px;
+      background: #ffffff;
+      transition: 0.18s ease;
+    }
+
+    .risk-item strong {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 16px;
+      color: #153b37;
+      margin-bottom: 8px;
+    }
+
+    .risk-item p {
+      margin: 0;
+      font-size: 13px;
+      line-height: 1.7;
+      color: #5c716e;
+    }
+
+    .risk-item .risk-chip {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 56px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 900;
+      margin-bottom: 10px;
+    }
+
+    .risk-item.normal .risk-chip { background: #dcfce7; color: #166534; }
+    .risk-item.watch .risk-chip { background: #fef3c7; color: #92400e; }
+    .risk-item.warning .risk-chip { background: #ffedd5; color: #9a3412; }
+    .risk-item.danger .risk-chip { background: #fee2e2; color: #991b1b; }
+
+    .risk-item.active.normal {
+      border-color: #86efac;
+      background: linear-gradient(135deg, #f0fdf4, #ffffff);
+      box-shadow: 0 12px 26px rgba(34,197,94,0.10);
+    }
+
+    .risk-item.active.watch {
+      border-color: #fcd34d;
+      background: linear-gradient(135deg, #fffbeb, #ffffff);
+      box-shadow: 0 12px 26px rgba(245,158,11,0.12);
+    }
+
+    .risk-item.active.warning {
+      border-color: #fdba74;
+      background: linear-gradient(135deg, #fff7ed, #ffffff);
+      box-shadow: 0 12px 26px rgba(249,115,22,0.12);
+    }
+
+    .risk-item.active.danger {
+      border-color: #fca5a5;
+      background: linear-gradient(135deg, #fff1f2, #ffffff);
+      box-shadow: 0 12px 26px rgba(239,68,68,0.12);
+    }
+
+
+    .section h3 {
+      margin: 0 0 12px;
+      font-size: 18px;
+    }
+
+    .section p {
+      margin: 0;
+      color: #405956;
+      font-size: 14px;
+      line-height: 1.75;
+    }
+
+    .mini {
+      display: block;
+      margin-top: 5px;
+      color: #718281;
+      font-size: 12px;
+      font-weight: 500;
+    }
+
+    .legend {
+      background: white;
+      padding: 12px 14px;
+      border-radius: 14px;
+      box-shadow: 0 8px 24px rgba(15,23,42,.12);
+      font-size: 12px;
+      color: #405956;
+    }
+
+    .legend b {
+      display: block;
+      margin-bottom: 7px;
+      color: #12312f;
+    }
+
+    .dot {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      margin-right: 6px;
+      vertical-align: middle;
+    }
+
+    .pin-label {
+      font-weight: 900;
+      color: #0f3d38;
+      text-shadow: 0 1px 0 #fff;
+    }
+
+    .leaflet-popup-content {
+      font-family: "Pretendard", "Noto Sans KR", sans-serif;
+    }
+
+    .popup-title {
+      font-weight: 900;
+      margin-bottom: 6px;
+    }
+
+    .popup-btn {
+      display: block;
+      margin-top: 8px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: #0f766e;
+      color: white !important;
+      text-align: center;
+      text-decoration: none;
+      font-weight: 800;
+    }
+
+    @media (max-width: 980px) {
+      .layout,
+      .bottom-grid {
+        grid-template-columns: 1fr;
+      }
+      .map-wrap { height: 520px; }
+      .side { height: auto; }
+      .main-title { font-size: 34px; }
+    }
+
+    @media (max-width: 560px) {
+      .page { padding: 18px 12px; }
+      .main-title { font-size: 28px; margin-bottom: 16px; }
+      .side { padding: 18px; }
+      .map-wrap { padding: 12px; height: 420px; }
+      .map-search-card { top: 24px; left: 24px; right: 24px; max-width: none; padding: 10px 12px; }
+      .search-icon { width: 30px; height: 30px; font-size: 15px; }
+      .search-copy { font-size: 13px; }
+      .search-copy small { font-size: 10px; }
+      #map { border-radius: 18px; }
+      .site-title { font-size: 24px; }
+      .grid { grid-template-columns: 1fr 1fr; gap: 8px; }
+      .risk-guide-grid { grid-template-columns: 1fr 1fr; }
+      .hero strong { font-size: 36px; }
+      .metric { padding: 12px; }
+      .metric strong { font-size: 15px; }
+      .site-tab { font-size: 13px; padding: 9px 8px; }
+  
+
+    .map-search-card {
+      position: absolute;
+      top: 34px;
+      left: 34px;
+      z-index: 800;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      max-width: calc(100% - 68px);
+      padding: 12px 16px;
+      border: 1px solid rgba(204, 251, 241, 0.95);
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.92);
+      color: #12312f;
+      font-weight: 900;
+      cursor: pointer;
+      box-shadow: 0 14px 34px rgba(15, 23, 42, 0.14);
+      backdrop-filter: blur(10px);
+      transition: 0.18s ease;
+    }
+
+    .map-search-card:hover {
+      transform: translateY(-2px);
+      border-color: #14b8a6;
+      box-shadow: 0 18px 40px rgba(15, 118, 110, 0.20);
+    }
+
+    .search-icon {
+      width: 34px;
+      height: 34px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 50%;
+      background: #ccfbf1;
+      color: #0f766e;
+      font-size: 17px;
+      flex-shrink: 0;
+    }
+
+    .search-copy {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      line-height: 1.25;
+    }
+
+    .search-copy small {
+      color: #718281;
+      font-size: 11px;
+      font-weight: 700;
+      margin-top: 2px;
+    }
+
+    .info-modal { padding: 22px; border-radius: 24px; }
+      .info-modal h3 { font-size: 21px; }
+      .info-modal p { font-size: 14px; }
+    }
+  </style>
+</head>
+
+<body>
+  <div class="page">
+    <h1 class="main-title">낙동강 유해남조류<br><span>1주일 조기 예측 AI</span></h1>
+
+    <main class="layout">
+      <section class="panel map-wrap">
+        <div id="map"></div>
+        <button class="map-search-card" type="button" onclick="showMetricInfo('futureSearch')">
+          <span class="search-icon">⌕</span>
+          <span class="search-copy">원하는 지역 수질 정보 알아보기<small>낙동강 전 구간 확대 예정</small></span>
+        </button>
+      </section>
+
+      <aside class="panel side">
+        <div class="site-tabs">
+          <button class="site-tab active" id="tab-haepyeong" onclick="selectSite('haepyeong')">해평</button>
+          <button class="site-tab" id="tab-gangjeong" onclick="selectSite('gangjeong')">강정고령</button>
+          <button class="site-tab" id="tab-chilseo" onclick="selectSite('chilseo')">칠서</button>
+        </div>
+
+        <div class="live-status-row">
+          <div class="model-status" id="modelStatus">최신자료 연결 확인 중</div>
+          <button class="refresh-btn" id="refreshBtn" type="button" onclick="refreshCurrentSite()">↻ 새로고침</button>
+        </div>
+        <p class="source-note" id="sourceNote">기상 API와 최신 공개 수질자료를 확인하고 있습니다.</p>
+
+        <div class="topline">
+          <div>
+            <h2 class="site-title" id="siteName">해평</h2>
+            <p class="site-sub" id="siteSub">경북 구미시 해평면 일대 · 기상 관측소: 구미</p>
+          </div>
+          <button class="badge watch" id="riskBadge" onclick="showMetricInfo('risk')">관심</button>
+        </div>
+
+        <div class="hero hero-watch" id="cellHero" onclick="showMetricInfo('predictedCells')">
+          <span>AI 예측 · 7일 후 유해남조류 세포수</span>
+          <strong id="predictedCells">예측 중</strong>
+          <small><span class="risk-tone" id="heroRiskText">분석 중</span> · cells/mL · 예측 대상일 <span id="dateText">2026-06-08</span><br>참고 범위 <span id="predictionRange">-</span></small>
+        </div>
+
+        <div class="grid">
+          <button class="metric" data-metric="currentCells" onclick="showMetricInfo('currentCells')"><span>현재 유해남조류 세포수</span><strong id="currentCells">1,120 cells/mL</strong></button>
+          <button class="metric" data-metric="waterTemp" onclick="showMetricInfo('waterTemp')"><span>수온</span><strong id="waterTemp">23.0 ℃</strong></button>
+          <button class="metric" data-metric="chla" onclick="showMetricInfo('chla')"><span>클로로필-a</span><strong id="chla">16.8</strong></button>
+          <button class="metric" data-metric="doValue" onclick="showMetricInfo('doValue')"><span>용존산소(DO)</span><strong id="doValue">12.1 mg/L</strong></button>
+          <button class="metric" data-metric="turbidity" onclick="showMetricInfo('turbidity')"><span>탁도</span><strong id="turbidity">6.0</strong></button>
+          <button class="metric" data-metric="airTemp" onclick="showMetricInfo('airTemp')"><span>평균기온</span><strong id="airTemp">26.35 ℃</strong></button>
+          <button class="metric" data-metric="rain" onclick="showMetricInfo('rain')"><span>강수량</span><strong id="rain">0.0 mm</strong></button>
+          <button class="metric" data-metric="sunshine" onclick="showMetricInfo('sunshine')"><span>일조시간</span><strong id="sunshine">6.85 hr</strong></button>
+          <button class="metric" data-metric="season" onclick="showMetricInfo('season')"><span>계절</span><strong id="season">여름</strong></button>
+        </div>
+
+      </aside>
+    </main>
+
+    <div class="modal-overlay" id="infoOverlay" onclick="closeInfoModal(event)">
+      <div class="info-modal" id="infoModal" role="dialog" aria-modal="true" aria-labelledby="modalTitle" onclick="event.stopPropagation()">
+        <div class="modal-top">
+          <div>
+            <p class="modal-kicker" id="modalKicker">해평 지점</p>
+            <h3 id="modalTitle">현재 유해남조류 세포수</h3>
+          </div>
+          <button class="modal-close" type="button" onclick="closeInfoModal()" aria-label="닫기">×</button>
+        </div>
+        <div class="modal-value" id="modalValue">1,120 cells/mL</div>
+        <p id="modalText">직전 측정값은 1주일 뒤 녹조량을 예측할 때 가장 직접적인 단서입니다.</p>
+      </div>
+    </div>
+
+    <section class="bottom-grid">
+      <div class="section risk-guide">
+        <h3>위험 단계 안내 <span class="mini">프로젝트 시연 기준: 정상 1,000 미만 · 관심 3,000 미만 · 경계 10,000 미만 · 위험 10,000 이상</span></h3>
+        <div class="risk-guide-grid">
+          <div class="risk-item normal" id="riskGuide-normal">
+            <div class="risk-chip">정상</div>
+            <p>조류 발생 가능성이 낮은 단계입니다. 현재 수질이 비교적 안정적이어서 기본 모니터링을 유지하면 됩니다.</p>
+          </div>
+          <div class="risk-item watch active" id="riskGuide-watch">
+            <div class="risk-chip">관심</div>
+            <p>조류가 늘어날 조짐이 보이는 단계입니다. 기온 상승이나 유량 감소가 이어지면 수질이 더 나빠질 수 있습니다.</p>
+          </div>
+          <div class="risk-item warning" id="riskGuide-warning">
+            <div class="risk-chip">경계</div>
+            <p>유해남조류 증가가 뚜렷한 단계입니다. 취수장·정수장 점검과 현장 모니터링을 한층 강화할 필요가 있습니다.</p>
+          </div>
+          <div class="risk-item danger" id="riskGuide-danger">
+            <div class="risk-chip">위험</div>
+            <p>대량 증식 우려가 큰 단계입니다. 수질 악화 가능성이 높아 즉각적인 대응과 기관 간 공조가 중요합니다.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="section insight" onclick="showMetricInfo('summary')">
+        <h3>AI 판단 요약 <span class="mini">선택한 지점의 현재 조건을 바탕으로 한 해석</span></h3>
+        <p id="aiSummary">수온과 직전 유해남조류 세포수가 비교적 높아 1주일 뒤 녹조 증가 가능성이 있습니다. 다만 급격한 확산보다는 관심 단계의 지속 가능성이 큽니다.</p>
+      </div>
+
+      <div class="section action" onclick="showMetricInfo('action')">
+        <h3>추천 대응 <span class="mini">정수장·관리기관에서 활용할 수 있는 사전 조치</span></h3>
+        <p id="actionText">조류 모니터링 주기를 유지하고, 기온이 계속 높게 유지되는지 확인합니다.</p>
+      </div>
+
+      <div class="section future-lookup" onclick="showMetricInfo('futureSearch')">
+        <h3>낙동강 전 구간 조회 <span class="mini">돋보기로 원하는 지역의 수질 정보를 확인하는 기능</span></h3>
+        <p>현재는 해평·강정고령·칠서 3개 지점을 우선 제공하며, 지도 위 회색 핀을 누르면 추후 제공 예정인 낙동강 전 구간 조회 기능을 확인할 수 있습니다.</p>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const siteData = {
+      haepyeong: {
+        label: "해평",
+        location: "경북 구미시 해평면 일대",
+        weatherStation: "구미",
+        coords: [36.198, 128.391],
+        date: "2026-06-01",
+        risk: "관심",
+        badgeClass: "watch",
+        currentCells: 1120,
+        waterTemp: 23.0,
+        chla: 16.8,
+        doValue: 12.1,
+        turbidity: 6.0,
+        airTemp: 26.35,
+        rain: 0.0,
+        sunshine: 6.85,
+        solar: 16.195,
+        month: 6,
+        season: "여름",
+        microcystis: 325,
+        anabaena: 275,
+        oscillatoria: 0,
+        aphanizomenon: 520,
+        summary: "수온과 직전 유해남조류 세포수가 비교적 높아 1주일 뒤 녹조 증가 가능성이 있습니다. 다만 강수량이 적고 탁도가 낮아 급격한 확산보다는 관심 단계의 지속 가능성이 큽니다.",
+        action: "수질 변화를 자주 확인하고 조류 모니터링 주기를 유지합니다. 기온이 계속 높아지거나 세포수가 증가하면 정수장 약품 재고를 사전 확인합니다."
+      },
+      gangjeong: {
+        label: "강정고령",
+        location: "대구 달성군 - 경북 고령군 사이",
+        weatherStation: "대구",
+        coords: [35.841, 128.463],
+        date: "2026-06-01",
+        risk: "경계",
+        badgeClass: "warning",
+        currentCells: 4133,
+        waterTemp: 24.4,
+        chla: 26.2,
+        doValue: 10.7,
+        turbidity: 0.5,
+        airTemp: 27.2,
+        rain: 0.0,
+        sunshine: 5.7,
+        solar: 18.31,
+        month: 6,
+        season: "여름",
+        microcystis: 675,
+        anabaena: 2106,
+        oscillatoria: 0,
+        aphanizomenon: 1352,
+        summary: "현재 유해남조류 세포수와 클로로필-a가 높고, 여름철 고온 조건이 함께 나타나 1주일 뒤 녹조 위험이 커질 수 있습니다. 물 흐름이 약해지는 조건이 추가되면 경계 단계가 지속될 가능성이 있습니다.",
+        action: "정수장에서는 활성탄 등 정화 약품 확보 여부를 미리 점검합니다. 관리기관은 조류 모니터링을 강화하고, 필요하면 상류 보·댐 방류량 조절 가능성을 검토합니다."
+      },
+      chilseo: {
+        label: "칠서",
+        location: "경남 함안군 칠서면 일대",
+        weatherStation: "의령군",
+        coords: [35.372, 128.482],
+        date: "2026-06-01",
+        risk: "경계",
+        badgeClass: "warning",
+        currentCells: 4877,
+        waterTemp: 24.5,
+        chla: 28.7,
+        doValue: 10.4,
+        turbidity: 4.8,
+        airTemp: 26.5,
+        rain: 0.0,
+        sunshine: 7.0,
+        solar: 18.61,
+        month: 6,
+        season: "여름",
+        microcystis: 845,
+        anabaena: 3382,
+        oscillatoria: 0,
+        aphanizomenon: 650,
+        summary: "현재 세포수와 클로로필-a가 높은 편이라 하류 구간에서도 녹조가 유지될 가능성이 있습니다. 특히 상류에서 조류가 유입되거나 고온이 지속되면 1주일 뒤 위험도가 더 높아질 수 있습니다.",
+        action: "하류 정수장과 취수 지점의 수질 변화를 자주 확인합니다. 상류 지점의 세포수 변화와 함께 비교해 조류 유입 가능성을 함께 살펴봅니다."
+      }
+    };
+
+    const metricInfo = {
+      risk: {
+        title: "7일 후 예측 위험 단계",
+        text: "AI가 예측한 7일 후 세포수를 프로젝트 시연용 구간에 따라 정상, 관심, 경계, 위험으로 표시합니다. 공식 조류경보 기준과는 별도로 사용하는 화면 표시 기준입니다."
+      },
+      predictedCells: {
+        title: "7일 후 유해남조류 예측값",
+        text: "학습 데이터의 115개 입력 변수를 이용해 7일 후 유해남조류 세포수를 예측한 결과입니다. 기상자료는 공개 API에서 자동 갱신하고, 수질·남조류는 환경부 API가 설정되면 최신 공개 관측값을 사용합니다. API가 없는 항목은 학습 당시 지점별 최신 저장값으로 보완합니다."
+      },
+      currentCells: {
+        title: "현재 유해남조류 세포수",
+        text: "직전 측정값은 1주일 뒤 녹조량을 예측할 때 가장 직접적인 단서입니다. 지난 측정 때 세포수가 높으면 다음 주에도 높게 유지될 가능성이 큽니다."
+      },
+      waterTemp: {
+        title: "수온",
+        text: "남조류는 따뜻한 물에서 잘 증식합니다. 수온이 높을수록 녹조가 늘어날 가능성이 커져 AI 모델의 핵심 입력값으로 사용할 수 있습니다."
+      },
+      chla: {
+        title: "클로로필-a",
+        text: "물속 조류 전체의 양을 나타내는 지표입니다. 유해남조류만 직접 나타내는 값은 아니지만, 물속 조류 번성 정도를 보여주는 중요한 보조 단서입니다."
+      },
+      doValue: {
+        title: "용존산소(DO)",
+        text: "조류가 광합성을 하거나 대량으로 사멸하면 용존산소가 크게 변합니다. 이 변화는 현재 수질 상태를 파악하는 보조 신호가 됩니다."
+      },
+      turbidity: {
+        title: "탁도",
+        text: "물이 얼마나 흐린지 나타냅니다. 강수나 부유물질의 영향이 반영될 수 있어 녹조 발생 환경을 해석할 때 참고할 수 있습니다."
+      },
+      airTemp: {
+        title: "평균기온",
+        text: "공기 온도는 수온 상승에 영향을 줍니다. 더운 날씨가 지속되면 강물도 데워져 녹조가 증가하기 쉬운 환경이 됩니다."
+      },
+      rain: {
+        title: "강수량",
+        text: "비는 녹조를 희석시키기도 하지만, 농경지나 주변 지역의 영양분을 강으로 유입시키기도 합니다. 따라서 단순히 좋고 나쁨이 아니라 변화 요인으로 봐야 합니다."
+      },
+      sunshine: {
+        title: "일조시간",
+        text: "조류는 햇빛을 이용해 광합성을 합니다. 일조시간이 길면 조류가 성장하기 좋은 조건이 만들어질 수 있습니다."
+      },
+      season: {
+        title: "계절",
+        text: "녹조는 주로 여름철에 집중됩니다. 월과 계절 정보는 모델이 녹조의 반복적인 계절 패턴을 학습하도록 도와줍니다."
+      },
+      summary: {
+        title: "AI 판단 요약",
+        text: "선택한 지점의 현재 수질·기상 조건을 바탕으로 1주일 뒤 녹조가 증가할 가능성이 있는지 사람이 이해하기 쉬운 문장으로 정리한 영역입니다."
+      },
+      action: {
+        title: "추천 대응",
+        text: "예측 위험도가 높을 때 정수장 약품 재고 확인, 조류 모니터링 강화, 상류 방류 조절 검토처럼 실제 대응으로 이어질 수 있는 내용을 보여줍니다."
+      },
+      futureSearch: {
+        title: "원하는 지역 수질 정보 조회",
+        text: "낙동강은 구간이 길기 때문에 현재 화면에서는 대표 지점인 해평·강정고령·칠서를 먼저 제공합니다. 추후 데이터가 업로드되면 돋보기 기능으로 원하는 지역을 검색해 수질 정보와 1주일 뒤 녹조 예측 결과를 확인할 수 있습니다."
+      }
+    };
+
+    let selectedKey = "haepyeong";
+    let selectedMetric = "predictedCells";
+    let markers = {};
+
+    const riskColor = {
+      normal: "#22c55e",
+      watch: "#f59e0b",
+      warning: "#f97316",
+      danger: "#ef4444"
+    };
+
+    const map = L.map("map", { zoomControl: true }).setView([35.78, 128.43], 8);
+
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 18,
+      attribution: "&copy; OpenStreetMap contributors"
+    }).addTo(map);
+
+    const nakdongRoute = [
+      [36.99, 128.73],  // 상류권
+      [36.73, 128.67],
+      [36.45, 128.38],
+      [36.198, 128.391], // 해평
+      [35.98, 128.36],
+      [35.841, 128.463], // 강정고령
+      [35.62, 128.45],
+      [35.372, 128.482], // 칠서
+      [35.20, 128.57],
+      [35.10, 128.95]   // 하류권
+    ];
+
+    const fullNakdongLine = L.polyline(nakdongRoute, {
+      color: "#0ea5e9",
+      weight: 6,
+      opacity: 0.72,
+      dashArray: "8 8"
+    }).addTo(map);
+
+    fullNakdongLine.bindPopup(`
+      <div class="popup-title">낙동강 전체 구간</div>
+      <div>현재는 대표 3개 지점만 제공됩니다.</div>
+      <div>전 구간 조회 기능은 추후 업로드 예정입니다.</div>
+      <a href="#" class="popup-btn" onclick="showMetricInfo('futureSearch'); return false;">추후 기능 보기</a>
+    `);
+    fullNakdongLine.on("click", () => showMetricInfo("futureSearch"));
+
+    const legend = L.control({ position: "bottomleft" });
+    legend.onAdd = function() {
+      const div = L.DomUtil.create("div", "legend");
+      div.innerHTML = `
+        <b>위험 단계</b>
+        <div><span class="dot" style="background:#22c55e"></span>정상</div>
+        <div><span class="dot" style="background:#f59e0b"></span>관심</div>
+        <div><span class="dot" style="background:#f97316"></span>경계</div>
+        <div><span class="dot" style="background:#ef4444"></span>위험</div>
+      `;
+      return div;
+    };
+    legend.addTo(map);
+
+    Object.keys(siteData).forEach(key => {
+      const s = siteData[key];
+      const marker = L.circleMarker(s.coords, {
+        radius: key === selectedKey ? 15 : 12,
+        color: "white",
+        weight: 3,
+        fillColor: riskColor[s.badgeClass],
+        fillOpacity: 0.95
+      }).addTo(map);
+
+      marker.bindTooltip(s.label, {
+        permanent: true,
+        direction: "top",
+        offset: [0, -12],
+        className: "pin-label"
+      });
+
+      marker.bindPopup(`
+        <div class="popup-title">${s.label} 지점</div>
+        <div>현재 세포수: ${Number(s.currentCells).toLocaleString()} cells/mL</div>
+        <div>수온: ${s.waterTemp} ℃ · Chl-a: ${s.chla}</div>
+        <a href="#" class="popup-btn" onclick="selectSite('${key}'); return false;">정보 보기</a>
+      `);
+
+      marker.on("click", () => selectSite(key));
+      markers[key] = marker;
+    });
+
+    const futurePoints = [
+      { label: "안동 상류권", coords: [36.566, 128.731], note: "상류 구간 수질 정보" },
+      { label: "상주보", coords: [36.445, 128.255], note: "중상류 구간 수질 정보" },
+      { label: "구미보", coords: [36.163, 128.365], note: "구미권 추가 지점" },
+      { label: "달성보", coords: [35.706, 128.393], note: "대구 하류권 추가 지점" },
+      { label: "합천창녕보", coords: [35.545, 128.415], note: "중하류 구간 수질 정보" },
+      { label: "창녕함안보", coords: [35.386, 128.494], note: "하류권 추가 지점" },
+      { label: "물금·매리", coords: [35.303, 128.993], note: "취수장 인근 수질 정보" },
+      { label: "낙동강하굿둑", coords: [35.109, 128.949], note: "하구 구간 수질 정보" }
+    ];
+
+    const activeSiteLabels = new Set(Object.values(siteData).map(s => s.label));
+
+    futurePoints.forEach(point => {
+      if (activeSiteLabels.has(point.label)) return;
+
+      const futureMarker = L.circleMarker(point.coords, {
+        radius: 9,
+        color: "#ffffff",
+        weight: 3,
+        fillColor: "#94a3b8",
+        fillOpacity: 0.88,
+        opacity: 1
+      }).addTo(map);
+
+      futureMarker.bindTooltip(point.label, {
+        permanent: true,
+        direction: "top",
+        offset: [0, -10],
+        className: "pin-label"
+      });
+
+      futureMarker.bindPopup(`
+        <div class="popup-title">${point.label}</div>
+        <div>${point.note}</div>
+        <div>이 지점은 추후 업로드 예정입니다.</div>
+        <a href="#" class="popup-btn" onclick="showMetricInfo('futureSearch'); return false;">업로드 예정 안내</a>
+      `);
+
+      futureMarker.on("click", () => showFuturePoint(point));
+    });
+
+    function formatSourceStatus(result) {
+      const water = result.sources?.water;
+      const weather = result.sources?.weather;
+      const modeLabel = result.mode === "live"
+        ? "전체 최신 API"
+        : result.mode === "hybrid"
+          ? "최신 API + 저장 보조변수"
+          : "저장 데이터";
+      const waterDate = water?.observed_date || "확인 불가";
+      const weatherDate = weather?.observed_date || "확인 불가";
+      return {
+        headline: `${modeLabel} · 수질 ${waterDate} · 기상 ${weatherDate}`,
+        note: `수질: ${water?.name || "-"} / 기상: ${weather?.name || "-"} / 유량·일부 보조변수: ${result.sources?.flow?.name || "-"}`
+      };
+    }
+
+    async function requestPrediction(key) {
+      const site = siteData[key];
+      const status = document.getElementById("modelStatus");
+      const sourceNote = document.getElementById("sourceNote");
+      const refreshButton = document.getElementById("refreshBtn");
+      status.classList.remove("error");
+      status.textContent = "최신자료 수집 및 AI 예측 중";
+      sourceNote.textContent = "공개 API 응답을 기다리고 있습니다.";
+      refreshButton.disabled = true;
+
+      try {
+        const response = await fetch(`/api/site/${key}?t=${Date.now()}`, {
+          method: "GET",
+          headers: { "Accept": "application/json" },
+          cache: "no-store"
+        });
+
+        const result = await response.json();
+        if (!response.ok) {
+          throw new Error(result.error || result.detail || "최신자료 API 호출에 실패했습니다.");
+        }
+
+        site.date = result.current.observed_date || result.as_of_date;
+        site.currentCells = result.current.cells;
+        site.waterTemp = result.current.water_temp;
+        site.chla = result.current.chla;
+        site.doValue = result.current.do;
+        site.turbidity = result.current.turbidity;
+        site.microcystis = result.current.microcystis;
+        site.anabaena = result.current.anabaena;
+        site.oscillatoria = result.current.oscillatoria;
+        site.aphanizomenon = result.current.aphanizomenon;
+        site.airTemp = result.weather.air_temp;
+        site.rain = result.weather.rain;
+        site.sunshine = result.weather.sunshine;
+        site.solar = result.weather.solar;
+        site.month = Number(result.as_of_date.slice(5, 7));
+        site.season = result.weather.season;
+        site.predictedCells = result.prediction.cells;
+        site.predictionLow = result.prediction.interval_low;
+        site.predictionHigh = result.prediction.interval_high;
+        site.targetDate = result.target_date;
+        site.risk = result.risk.label;
+        site.badgeClass = result.risk.class_name;
+        site.summary = result.summary;
+        site.action = result.action;
+        site.sources = result.sources;
+        site.dataMode = result.mode;
+        site.waterObservedDate = result.current.observed_date;
+        site.weatherObservedDate = result.weather.observed_date;
+
+        const sourceText = formatSourceStatus(result);
+        status.textContent = sourceText.headline;
+        sourceNote.textContent = sourceText.note;
+        return site;
+      } finally {
+        refreshButton.disabled = false;
+      }
+    }
+
+    async function refreshCurrentSite() {
+      await selectSite(selectedKey, true);
+    }
+
+    function updateRiskGuide(activeClass) {
+      ["normal", "watch", "warning", "danger"].forEach(key => {
+        const el = document.getElementById(`riskGuide-${key}`);
+        if (!el) return;
+        el.classList.toggle("active", key === activeClass);
+      });
+    }
+
+    async function selectSite(key, forceRefresh = false) {
+      selectedKey = key;
+      if (selectedMetric === "futureSearch") selectedMetric = "predictedCells";
+      const s = siteData[key];
+
+      try {
+        await requestPrediction(key);
+      } catch (error) {
+        const status = document.getElementById("modelStatus");
+        status.classList.add("error");
+        status.textContent = `최신자료 연결 실패 · ${error.message}`;
+        document.getElementById("sourceNote").textContent = "서버 터미널의 오류 내용을 확인하세요. 저장된 화면값은 그대로 표시됩니다.";
+        console.error(error);
+      }
+
+      if (selectedKey !== key) return;
+
+      document.getElementById("siteName").textContent = s.label;
+      const waterDateText = s.waterObservedDate ? ` · 수질 관측일 ${s.waterObservedDate}` : "";
+      document.getElementById("siteSub").textContent = `${s.location} · 기상 관측소: ${s.weatherStation}${waterDateText}`;
+      document.getElementById("riskBadge").textContent = s.risk;
+      document.getElementById("riskBadge").className = `badge ${s.badgeClass}`;
+      document.getElementById("cellHero").className = `hero hero-${s.badgeClass}`;
+      document.getElementById("heroRiskText").textContent = `${s.risk} 단계`;
+      document.getElementById("predictedCells").textContent = Number(s.predictedCells ?? s.currentCells).toLocaleString();
+      document.getElementById("predictionRange").textContent = s.predictionLow != null
+        ? `${Number(s.predictionLow).toLocaleString()} ~ ${Number(s.predictionHigh).toLocaleString()} cells/mL`
+        : "API 연결 후 표시";
+      document.getElementById("currentCells").textContent = `${Number(s.currentCells).toLocaleString()} cells/mL`;
+      document.getElementById("dateText").textContent = s.targetDate || s.date;
+      document.getElementById("waterTemp").textContent = `${s.waterTemp} ℃`;
+      document.getElementById("chla").textContent = `${s.chla}`;
+      document.getElementById("doValue").textContent = `${s.doValue} mg/L`;
+      document.getElementById("turbidity").textContent = `${s.turbidity}`;
+      document.getElementById("airTemp").textContent = `${s.airTemp} ℃`;
+      document.getElementById("rain").textContent = `${s.rain} mm`;
+      document.getElementById("sunshine").textContent = `${s.sunshine} hr`;
+      document.getElementById("season").textContent = s.season;
+      document.getElementById("aiSummary").textContent = s.summary;
+      document.getElementById("actionText").textContent = s.action;
+      updateRiskGuide(s.badgeClass);
+
+      document.querySelectorAll(".site-tab").forEach(tab => tab.classList.remove("active"));
+      document.getElementById("tab-" + key).classList.add("active");
+
+      Object.keys(markers).forEach(mKey => {
+        const markerSite = siteData[mKey];
+        markers[mKey].setStyle({
+          radius: mKey === key ? 15 : 12,
+          fillColor: riskColor[markerSite.badgeClass] || "#94a3b8"
+        });
+      });
+
+      map.flyTo(s.coords, 10, { duration: 0.65 });
+      document.querySelectorAll(".metric").forEach(card => {
+        card.classList.toggle("active", card.dataset.metric === selectedMetric);
+      });
+    }
+
+    function getMetricValue(metricKey, site) {
+      const values = {
+        risk: site.risk,
+        predictedCells: `${Number(site.predictedCells ?? site.currentCells).toLocaleString()} cells/mL`,
+        currentCells: `${Number(site.currentCells).toLocaleString()} cells/mL`,
+        waterTemp: `${site.waterTemp} ℃`,
+        chla: `${site.chla}`,
+        doValue: `${site.doValue} mg/L`,
+        turbidity: `${site.turbidity}`,
+        airTemp: `${site.airTemp} ℃`,
+        rain: `${site.rain} mm`,
+        sunshine: `${site.sunshine} hr`,
+        season: site.season,
+        summary: "AI 해석",
+        action: "사전 대응",
+        futureSearch: "추후 업로드 예정"
+      };
+      return values[metricKey] || "정보";
+    }
+
+    function showFuturePoint(point) {
+      selectedMetric = "futureSearch";
+      document.getElementById("modalKicker").textContent = point ? `${point.label}` : "낙동강 전 구간";
+      document.getElementById("modalTitle").textContent = "원하는 지역 수질 정보 조회";
+      document.getElementById("modalValue").textContent = "추후 업로드 예정";
+      document.getElementById("modalText").textContent = point
+        ? `${point.label}의 세부 수질 정보와 1주일 뒤 유해남조류 예측 결과는 추후 데이터 연동 후 제공될 예정입니다.`
+        : "현재는 해평·강정고령·칠서 3개 대표 지점만 제공하며, 낙동강 전 구간의 세부 수질 정보는 추후 업로드 예정입니다.";
+
+      const modal = document.getElementById("infoModal");
+      const overlay = document.getElementById("infoOverlay");
+      modal.className = "info-modal modal-basic";
+      overlay.className = "modal-overlay";
+      document.querySelectorAll(".metric").forEach(card => card.classList.remove("active"));
+      overlay.classList.add("show");
+    }
+
+    function showMetricInfo(metricKey) {
+      selectedMetric = metricKey;
+      const info = metricInfo[metricKey];
+      const site = siteData[selectedKey];
+
+      const modal = document.getElementById("infoModal");
+      const overlay = document.getElementById("infoOverlay");
+
+      if (metricKey === "futureSearch") {
+        showFuturePoint();
+        return;
+      }
+
+      if (!info || !site) return;
+
+      document.getElementById("modalKicker").textContent = `${site.label} 지점`;
+      document.getElementById("modalTitle").textContent = info.title;
+      document.getElementById("modalValue").textContent = getMetricValue(metricKey, site);
+      document.getElementById("modalText").textContent = metricKey === "summary"
+        ? site.summary
+        : metricKey === "action"
+          ? site.action
+          : metricKey === "predictedCells" && site.predictionLow != null
+            ? `${info.text} 참고 범위는 ${Number(site.predictionLow).toLocaleString()}~${Number(site.predictionHigh).toLocaleString()} cells/mL입니다. 이 범위는 트리별 예측 분포이며 공식 신뢰구간은 아닙니다.`
+            : info.text;
+
+      if (metricKey === "currentCells" || metricKey === "predictedCells") {
+        modal.className = `info-modal modal-${site.badgeClass}`;
+        overlay.className = `modal-overlay overlay-${site.badgeClass}`;
+      } else {
+        modal.className = "info-modal modal-basic";
+        overlay.className = "modal-overlay";
+      }
+
+      document.querySelectorAll(".metric").forEach(card => {
+        card.classList.toggle("active", card.dataset.metric === metricKey);
+      });
+
+      overlay.classList.add("show");
+    }
+
+    function closeInfoModal(event) {
+      if (event && event.target.id !== "infoOverlay") return;
+      document.getElementById("infoOverlay").classList.remove("show");
+    }
+
+    document.addEventListener("keydown", function(event) {
+      if (event.key === "Escape") closeInfoModal();
+    });
+
+    selectSite(selectedKey);
+  </script>
+</body>
+</html>
